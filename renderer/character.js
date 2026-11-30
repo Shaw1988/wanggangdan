@@ -2,6 +2,7 @@
 
 const pet = document.getElementById('pet');
 const clock = document.getElementById('clock');
+const mini = document.getElementById('mini');
 const clockTime = document.getElementById('clockTime');
 const clockSecond = document.getElementById('clockSecond');
 const clockDate = document.getElementById('clockDate');
@@ -86,6 +87,8 @@ setInterval(renderClock, 1000);
 
 function applyState(state) {
   if (!state) return;
+  // 极简模式下靠这个 class 让加号转成叉（悬停或面板打开都算 active）
+  document.body.classList.toggle('active', !!state.active);
   const show = state.active ? 3 : state.idle || 1;
   const incoming = layers.find((layer) => Number(layer.dataset.index) === show);
   if (!incoming) return;
@@ -97,8 +100,8 @@ function applyState(state) {
 }
 
 function applyMode(mode) {
-  document.body.classList.remove('pet-mode', 'clock-mode');
-  const value = mode === 'clock' ? 'clock' : 'pet';
+  document.body.classList.remove('pet-mode', 'clock-mode', 'mini-mode');
+  const value = ['clock', 'mini'].includes(mode) ? mode : 'pet';
   document.body.classList.add(`${value}-mode`);
   // 切到时钟时立刻画一帧，不用等下一秒
   if (value === 'clock') renderClock();
@@ -123,6 +126,7 @@ function beginDrag(event) {
 
 pet.addEventListener('pointerdown', beginDrag);
 clock.addEventListener('pointerdown', beginDrag);
+mini.addEventListener('pointerdown', beginDrag);
 
 function stopDrag() {
   if (!dragging) return;
@@ -131,7 +135,7 @@ function stopDrag() {
   window.api.dragEnd();
 }
 
-for (const el of [pet, clock]) {
+for (const el of [pet, clock, mini]) {
   el.addEventListener('pointerup', stopDrag);
   el.addEventListener('pointercancel', stopDrag);
 }

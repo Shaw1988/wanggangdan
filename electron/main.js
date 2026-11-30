@@ -37,6 +37,12 @@ const SIZES = {
 // 卷轴固定用「中」档的大小，三档尺寸下都不变
 const PANEL_SCALE = SIZES.medium.scale;
 
+// 极简模式：窗口固定 56×56，里面是一颗 40px 的白圆钮（约等于开始按钮）
+const MINI_WINDOW = 56;
+
+// 桌面形态：pet = 王钢蛋本体，clock = 数字时钟，mini = 极简按钮
+const MODES = ['pet', 'clock', 'mini'];
+
 let charWin = null;
 let panelWin = null;
 let tray = null;
@@ -80,6 +86,7 @@ function loadSettings() {
     if (raw && raw.mode) {
       // 老 setting 里可能有三档：clock/pixel/dial 都归到新的 clock 档
       if (raw.mode === 'pet') mode = 'pet';
+      else if (raw.mode === 'mini') mode = 'mini';
       else mode = 'clock';
     }
     if (raw) autoLaunch = !!raw.autoLaunch;
@@ -133,10 +140,16 @@ function rememberPosition() {
 }
 
 function charSize() {
+  if (mode === 'mini') return { width: MINI_WINDOW, height: MINI_WINDOW };
   return {
     width: Math.max(1, Math.round(CHAR_W * scale)),
     height: Math.max(1, Math.round(CHAR_H * scale))
   };
+}
+
+// 极简模式的 CSS 是按 1:1 画 40px 圆钮的，不跟着大小档位缩放
+function charZoom() {
+  return mode === 'mini' ? 1 : scale;
 }
 
 function panelSize() {
@@ -231,7 +244,7 @@ function createCharacterWindow() {
     charWin.show();
   });
   charWin.webContents.on('did-finish-load', () => {
-    charWin.webContents.setZoomFactor(scale);
+    charWin.webContents.setZoomFactor(charZoom());
     broadcastCharState();
     sendCharMode();
   });
@@ -306,8 +319,16 @@ function positionPanel() {
   const clampY = (v) => Math.min(Math.max(v, wa.y + 8), wa.y + wa.height - cardH - 8);
 
   // 默认：卷轴贴在角色左侧
-  let cardX = clampX(b.x + 2 * scale - cardW);
-  let cardY = clampY(b.y + 34 * scale - cardH);
+  let cardX;
+  let cardY;
+  if (mode === 'mini') {
+    // 极简按钮：卷轴右侧贴着按钮左边，底边对齐
+    cardX = clampX(b.x - 12 - cardW);
+    cardY = clampY(b.y + b.height - cardH);
+  } else {
+    cardX = clampX(b.x + 2 * scale - cardW);
+    cardY = clampY(b.y + 34 * scale - cardH);
+  }
 
   // 角色贴着屏幕左侧时，卡片会被钳回屏幕内而盖住本体，
   // 这时改成从角色右侧弹出，保证本体始终能点到、能拖。
@@ -367,12 +388,15 @@ function sendCharMode() {
 }
 
 function setMode(next) {
-  if (!['pet', 'clock'].includes(next) || next === mode) return;
+  if (!MODES.includes(next) || next === mode) return;
   mode = next;
   saveSettings();
+  closePanel(true);
+  applyCharGeometry();
   sendCharMode();
   broadcastCharState();
   refreshTrayMenu();
+  rememberPosition();
 }
 
 /* ---------------- 面板开合 ---------------- */
@@ -466,7 +490,7 @@ function startHoverWatch() {
     }
 
     const cursor = screen.getCursorScreenPoint();
-    const charInset = Math.max(2, Math.round(8 * scale));
+    const charInset = mode === 'mini' ? 6 : Math.max(2, Math.round(8 * scale));
 
     const inChar = pointInside(charWin.getBounds(), cursor, charInset);
     if (inChar !== hoveringChar) onCharHover(inChar);
@@ -771,7 +795,8 @@ function buildTrayMenu() {
       label: '桌面形态',
       submenu: [
         { label: '王钢蛋本体', type: 'radio', checked: mode === 'pet', click: () => setMode('pet') },
-        { label: '数字时钟', type: 'radio', checked: mode === 'clock', click: () => setMode('clock') }
+        { label: '数字时钟', type: 'radio', checked: mode === 'clock', click: () => setMode('clock') },
+        { label: '极简按钮', type: 'radio', checked: mode === 'mini', click: () => setMode('mini') }
       ]
     },
     {
@@ -786,19 +811,23 @@ function buildTrayMenu() {
   ]);
 }
 
+// 切形态/切尺寸后，按当前形态应有的尺寸重新摆窗口（保持底边中点不跳）
+function applyCharGeometry() {
+  if (!charWin || charWin.isDestroyed()) return;
+  const b = charWin.getBounds();
+  const cs = charSize();
+  const cx = b.x + b.width / 2;
+  const by = b.y + b.height;
+  const wa = screen.getDisplayNearestPoint({ x: Math.round(cx), y: Math.round(by) }).workArea;
+  const x = Math.min(Math.max(Math.round(cx - cs.width / 2), wa.x), wa.x + wa.width - cs.width);
+  const y = Math.min(Math.max(Math.round(by - cs.height), wa.y), wa.y + wa.height - cs.height);
+  charWin.setBounds({ x, y, width: cs.width, height: cs.height });
+  charWin.webContents.setZoomFactor(charZoom());
+}
+
 function applyScale() {
   scale = SIZES[sizeKey].scale;
-  if (charWin && !charWin.isDestroyed()) {
-    const b = charWin.getBounds();
-    const cs = charSize();
-    const cx = b.x + b.width / 2;
-    const by = b.y + b.height;
-    const wa = screen.getDisplayNearestPoint({ x: Math.round(cx), y: Math.round(by) }).workArea;
-    const x = Math.min(Math.max(Math.round(cx - cs.width / 2), wa.x), wa.x + wa.width - cs.width);
-    const y = Math.min(Math.max(Math.round(by - cs.height), wa.y), wa.y + wa.height - cs.height);
-    charWin.setBounds({ x, y, width: cs.width, height: cs.height });
-    charWin.webContents.setZoomFactor(scale);
-  }
+  applyCharGeometry();
   // 卷轴大小固定为「中」档，切尺寸时不再动面板窗口：
   // 之前每次都 resize + 重新缩放面板，会把整个 blur 图层重排一遍，
   // 点击托盘后就会「卡一下」才恢复

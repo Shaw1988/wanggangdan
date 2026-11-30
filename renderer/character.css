@@ -28,7 +28,8 @@ body {
 }
 
 body.dragging .pet,
-body.dragging .clock {
+body.dragging .clock,
+body.dragging .mini {
   cursor: grabbing;
 }
 
@@ -42,11 +43,71 @@ body.dragging .stage {
   display: none;
 }
 
+.mini {
+  display: none;
+}
+
 body.pet-mode .pet { display: block; }
 body.pet-mode .clock { display: none; }
 
 body.clock-mode .pet { display: none; }
 body.clock-mode .clock { display: flex; }
+
+body.mini-mode .pet,
+body.mini-mode .clock { display: none; }
+
+body.mini-mode .mini { display: flex; }
+
+/* ---------- 极简模式：白色圆钮 + 加号 ---------- */
+
+.mini {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+}
+
+/* 悬停/面板打开时，加号顺时针转 45° 变成叉 */
+.plus {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  transition: transform 0.2s ease;
+}
+
+.plus::before,
+.plus::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: #1b1b1b;
+  border-radius: 2px;
+  transform: translate(-50%, -50%);
+}
+
+.plus::before {
+  width: 16px;
+  height: 2.5px;
+}
+
+.plus::after {
+  width: 2.5px;
+  height: 16px;
+}
+
+body.active .plus {
+  transform: rotate(45deg);
+}
+
+/* 小圆钮不需要跟着浮动，静止更符合"按钮"的直觉 */
+body.mini-mode .stage {
+  animation: none;
+}
 
 /* ---------- 王钢蛋本体 ---------- */
 
